@@ -1,0 +1,41 @@
+# Build stage
+FROM python:3.13-slim as builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Runtime stage
+FROM python:3.13-slim
+
+WORKDIR /app
+
+COPY --from=builder /usr/local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages
+COPY --from=builder /usr/local/bin /usr/local/bin
+
+COPY ui/ ./ui/
+COPY config.py .
+COPY utils/ ./utils/
+
+# Criar usuário não-root
+RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+USER appuser
+
+# Criar diretório para Streamlit config
+RUN mkdir -p /home/appuser/.streamlit
+RUN echo "[client]\nshowErrorDetails = false\n[server]\nheadless = true" > /home/appuser/.streamlit/config.toml
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    STREAMLIT_SERVER_PORT=8000 \
+    STREAMLIT_SERVER_ADDRESS=0.0.0.0
+
+EXPOSE 8000
+
+# Streamlit precisa do flag --logger.level=error para não poluir logs em produção
+CMD ["streamlit", "run", "ui/a2a_app.py", "--server.port=8000", "--server.address=0.0.0.0"]

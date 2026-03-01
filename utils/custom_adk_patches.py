@@ -149,6 +149,8 @@ class CustomMCPToolset(MCPToolset):
         connection_params: Union[StdioServerParameters, SseServerParams, StreamableHTTPServerParams],
         tool_filter: Union[ToolPredicate, List[str], None] = None,
         errlog: TextIO = sys.stderr,
+        auth_scheme=None,
+        auth_credential=None,
     ):
         """
         Initialize Custom MCPToolset with CustomMcpSessionManager.
@@ -160,27 +162,15 @@ class CustomMCPToolset(MCPToolset):
         """
         # Call BaseToolset's __init__ directly, bypassing MCPToolset's __init__
         # This prevents the original MCPToolset from creating the default MCPSessionManager
-        super(MCPToolset, self).__init__(tool_filter=tool_filter)
+        super().__init__(
+            connection_params=connection_params,
+            tool_filter=tool_filter,
+            errlog=errlog,
+            auth_scheme=auth_scheme,
+            auth_credential=auth_credential,
+        )
 
-        # Use our custom session manager instead of the default one
-        # Note: ADK expects this to be named '_mcp_session_manager', not '_session_manager'
-        self._mcp_session_manager = CustomMcpSessionManager(connection_params, errlog=errlog)
-
-        # Initialize ALL instance variables as in the original MCPToolset
-        self._tool_configs_by_name: Dict[str, Any] = {}
-        self._loaded_tools = False
-        self._closed = False
-    
-    @property  
-    def _session(self):
-        """Get the session from the session manager."""
-        if hasattr(self._mcp_session_manager, "_session"):
-            return self._mcp_session_manager._session
-        return None
-    
-    @_session.setter
-    def _session(self, value):
-        """Set the session - delegate to session manager."""
-        # ADK framework may try to set this, but our session manager handles it
-        if hasattr(self._mcp_session_manager, "_session"):
-            self._mcp_session_manager._session = value 
+        # Replace the default session manager with the custom implementation
+        self._mcp_session_manager = CustomMcpSessionManager(
+            connection_params, errlog=errlog
+        )
