@@ -8,6 +8,7 @@ This is in contrast to ui/app.py which uses the embedded ADK Runner pattern.
 
 import streamlit as st
 import asyncio
+import hmac
 import httpx
 import os
 import traceback
@@ -362,8 +363,20 @@ async def run_agent_logic_a2a(prompt: str) -> Dict[str, Any]:
         }
 
 
+def check_password(submitted: str, expected: str) -> bool:
+    """Timing-safe password comparison using hmac.compare_digest.
+
+    Returns False immediately if expected is blank (misconfiguration safety).
+    """
+    if not expected:
+        return False
+    return hmac.compare_digest(submitted.encode(), expected.encode())
+
+
 def initialize_session_state():
     """Initialize Streamlit session state variables."""
+    if 'authenticated' not in st.session_state:
+        st.session_state.authenticated = False
     if 'session_id' not in st.session_state:
         st.session_state.session_id = f"a2a-session-{uuid.uuid4()}"
     if 'conversation_history' not in st.session_state:
@@ -394,6 +407,18 @@ def display_tool_responses(tool_responses: List[Dict[str, Any]]):
                     st.text(str(response['response']))
 
 
+def show_login_page(app_password: str) -> None:
+    """Render the login form. Sets st.session_state.authenticated on success."""
+    st.title("🔐 Login")
+    submitted_password = st.text_input("Password", type="password")
+    if st.button("Login"):
+        if check_password(submitted_password, app_password):
+            st.session_state.authenticated = True
+            st.rerun()
+        else:
+            st.error("Incorrect password.")
+
+
 def main():
     """Main Streamlit application."""
     st.set_page_config(
@@ -407,7 +432,19 @@ def main():
     
     # Initialize session state for UI elements
     initialize_session_state()
-    
+
+    # --- Auth gate (FR-007 / US1 / US3) ---
+    app_password = os.getenv("STREAMLIT_APP_PASSWORD", "").strip()
+    if not app_password:
+        st.error(
+            "⚠️ App is not configured. STREAMLIT_APP_PASSWORD is not set. "
+            "Please contact the administrator."
+        )
+        st.stop()
+    if not st.session_state.authenticated:
+        show_login_page(app_password)
+        st.stop()
+
     # Main UI
     st.title("🌐 Host Agent Assistant (A2A Architecture)")
     st.markdown("Chat with the Host Agent via A2A protocol that can search Notion and create audio using ElevenLabs.")
@@ -416,6 +453,12 @@ def main():
     with st.sidebar:
         st.header("Session Info")
         st.text(f"Session ID: {st.session_state.session_id[:13]}...")
+        
+        if st.session_state.authenticated:
+            st.divider()
+            if st.button("🔓 Logout"):
+                st.session_state.authenticated = False
+                st.rerun()
         
         # Architecture information
         st.info("🌐 **A2A Architecture**: This UI communicates with the Host Agent as a decoupled service via HTTP/A2A protocol.")

@@ -1,5 +1,0 @@
-Passo 1: Estruturar Dockerfiles (com .env handling)
-Passo 2: Criar docker-compose.yml para teste local
-Passo 3: Preparar variables para Cloud Run
-Passo 4: Setup no GCP (criar services)
-Passo 5: CI/CD com Cloud Build (opcional, mas recomendado para aprender)
