@@ -128,7 +128,7 @@ async def run_agent_logic(prompt: str, session_id: str) -> Dict[str, Any]:
                             'response': response_data
                         })
                         
-                        # Check for audio URL in ElevenLabs responses
+                        # Check for audio URL in responses
                         if (isinstance(response_data, dict) and 
                             'response' in response_data and 
                             isinstance(response_data['response'], dict)):
@@ -213,7 +213,7 @@ def main():
     
     # Main UI
     st.title("🤖 Host Agent Assistant")
-    st.markdown("Chat with the Host Agent that can search Notion and create audio using ElevenLabs.")
+    st.markdown("Chat with the Host Agent that can search Notion.")
     
     # Sidebar with session info
     with st.sidebar:

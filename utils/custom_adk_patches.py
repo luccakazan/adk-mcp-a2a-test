@@ -5,8 +5,7 @@ This module provides custom implementations of ADK's MCP classes to allow
 configurable timeouts for StdioServerParameters connections.
 
 The google-adk 1.2.0 introduced a hardcoded 5-second timeout for stdio-based
-MCP connections, which can be too short for some legitimate operations like
-ElevenLabs TTS processing and analysis.
+MCP connections, which can be too short for some legitimate operations.
 
 This patch is based on the findings and discussion in the following GitHub issue:
 https://github.com/google/adk-python/issues/1086#issuecomment-2941865816

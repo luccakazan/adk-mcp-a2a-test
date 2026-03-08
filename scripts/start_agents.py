@@ -10,7 +10,7 @@ USAGE:
 - Start all agents (default behavior):
   $ python start_agents.py
 
-- Start only child agents (Notion, ElevenLabs):
+- Start only child agents (Notion):
   $ python start_agents.py --no-with-host
 
 FEATURES:
@@ -44,12 +44,6 @@ AGENT_CONFIGS: Dict[str, Dict[str, Any]] = {
         "port": 8002,
         "host": "localhost",
         "env_var": "NOTION_API_KEY",
-    },
-    "elevenlabs": {
-        "module": "elevenlabs_agent",
-        "port": 8003,
-        "host": "localhost",
-        "env_var": "ELEVENLABS_API_KEY",
     },
     "host": {
         "module": "host_agent",
@@ -127,7 +121,7 @@ def ensure_logs_directory() -> Path:
 def main(with_host: bool) -> None:
     """Starts and manages the A2A agent services."""
     
-    agents_to_start = ["notion", "elevenlabs"]
+    agents_to_start = ["notion"]
     if with_host:
         agents_to_start.append("host")
 

@@ -11,10 +11,8 @@ services:
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
       - HOST_AGENT_A2A_URL=http://host-agent:8001
       - NOTION_AGENT_A2A_URL=http://notion-agent:8002
-      - ELEVENLABS_AGENT_A2A_URL=http://elevenlabs-agent:8003
     depends_on:
       - notion-agent
-      - elevenlabs-agent
     networks:
       - agents-network
     restart: unless-stopped
@@ -31,22 +29,6 @@ services:
       - GOOGLE_API_KEY=${GOOGLE_API_KEY}
       - NOTION_API_KEY=${NOTION_API_KEY}
       - NOTION_AGENT_A2A_URL=http://notion-agent:8002
-    networks:
-      - agents-network
-    restart: unless-stopped
-
-  # ElevenLabs Agent - Worker (PRIVADO)
-  elevenlabs-agent:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.elevenlabs
-    container_name: elevenlabs-agent
-    ports:
-      - "8003:8003"
-    environment:
-      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
-      - ELEVENLABS_API_KEY=${ELEVENLABS_API_KEY}
-      - ELEVENLABS_AGENT_A2A_URL=http://elevenlabs-agent:8003
     networks:
       - agents-network
     restart: unless-stopped

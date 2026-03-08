@@ -1,4 +1,4 @@
-"""Host Agent tools for A2A communication with Notion and ElevenLabs agents.
+"""Host Agent tools for A2A communication with Notion agent.
 
 Follows a generic delegation pattern. The host agent has one tool to delegate
 any task to a named child agent.
@@ -9,7 +9,7 @@ import os
 import sys
 from typing import Dict
 
-from config import ELEVENLABS_AGENT_A2A_URL, NOTION_AGENT_A2A_URL
+from config import NOTION_AGENT_A2A_URL
 from host_agent.remote_connections import RemoteConnections
 
 # Add project root to the Python path to resolve module import errors
@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 # this could come from a service discovery mechanism.
 AGENT_URL_MAP: Dict[str, str] = {
     "notion_agent": NOTION_AGENT_A2A_URL,
-    "elevenlabs_agent": ELEVENLABS_AGENT_A2A_URL,
 }
 
 

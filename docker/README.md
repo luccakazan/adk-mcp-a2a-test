@@ -6,7 +6,6 @@
 docker/
 ├── Dockerfile.host         # Host Agent (Orquestrador)
 ├── Dockerfile.notion       # Notion Agent (Worker)
-├── Dockerfile.elevenlabs   # ElevenLabs Agent (Worker)
 ├── Dockerfile.ui           # Streamlit UI (Frontend)
 └── .dockerignore           # Arquivos ignorados no build
 ```
@@ -50,7 +49,6 @@ docker-compose up
 # Output esperado:
 # - Host Agent: http://localhost:8001
 # - Notion Agent: http://localhost:8002
-# - ElevenLabs Agent: http://localhost:8003
 # - Streamlit UI: http://localhost:8000
 ```
 
@@ -74,8 +72,7 @@ docker-compose down
 O `docker-compose.yml` usa `.env` para:
 - `GOOGLE_API_KEY`
 - `NOTION_API_KEY`
-- `ELEVENLABS_API_KEY`
-- URLs internas (host-agent, notion-agent, elevenlabs-agent)
+- URLs internas (host-agent, notion-agent)
 
 ⚠️ **Importante**: Em produção (Cloud Run), essas vêm de **Secret Manager**, não de `.env`.
 

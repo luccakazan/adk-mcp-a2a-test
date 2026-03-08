@@ -12,7 +12,7 @@ def create_host_agent() -> Agent:
     """Creates an ADK agent that orchestrates child agents via a generic delegation tool.
 
     The Host Agent uses a single, powerful tool to delegate tasks to the
-    ElevenLabs and Notion agents over HTTP. It can coordinate complex workflows
+    Notion agent over HTTP. It can coordinate complex workflows
     by sending detailed instructions to the appropriate child agent.
 
     Returns:
@@ -21,7 +21,7 @@ def create_host_agent() -> Agent:
     return Agent(
         name="host_agent_orchestrator",
         model=LiteLlm(model="gemini/gemini-2.0-flash", api_key=GOOGLE_API_KEY),
-        description="A master orchestrator that delegates tasks to specialized child agents (Notion, ElevenLabs) using a generic A2A communication tool.",
+        description="A master orchestrator that delegates tasks to specialized child agents (Notion) using a generic A2A communication tool.",
         instruction=HOST_PROMPT,
         tools=[
             delegate_task_sync,

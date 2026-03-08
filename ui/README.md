@@ -27,8 +27,7 @@ This directory contains two different UI implementations for the Host Agent, sho
 Ensure you have the required services running:
 
 ```bash
-# Start child agents (ElevenLabs and Notion)
-python -m elevenlabs_agent --port 8003
+# Start child agents (Notion)
 python -m notion_agent --port 8004
 
 # For A2A UI, also start the Host Agent A2A service

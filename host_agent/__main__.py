@@ -62,7 +62,7 @@ def main(host: str, port: int) -> None:
     orchestration_skill = AgentSkill(
         id="orchestrate_workflows",
         name="Orchestrate Multi-Agent Workflows",
-        description="Coordinates Notion information retrieval and ElevenLabs text-to-speech generation.",
+        description="Coordinates Notion information retrieval.",
         tags=["orchestration", "workflow", "coordination", "multi-agent"],
         examples=[
             "Search Notion for project updates and convert to speech",
@@ -79,7 +79,7 @@ def main(host: str, port: int) -> None:
 
     agent_card = AgentCard(
         name="Host Agent Orchestrator",
-        description="Orchestrates Notion and ElevenLabs agents via A2A protocol for information retrieval and text-to-speech workflows.",
+        description="Orchestrates Notion agent via A2A protocol for information retrieval workflows.",
         url=public_url,
         version="1.0.0",
         defaultInputModes=["text"],

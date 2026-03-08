@@ -410,7 +410,7 @@ def main():
     
     # Main UI
     st.title("🌐 Host Agent Assistant (A2A Architecture)")
-    st.markdown("Chat with the Host Agent via A2A protocol that can search Notion and create audio using ElevenLabs.")
+    st.markdown("Chat with the Host Agent via A2A protocol that can search Notion.")
     
     # Sidebar with session info and architecture notes
     with st.sidebar:

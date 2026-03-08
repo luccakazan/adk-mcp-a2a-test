@@ -1,6 +1,6 @@
-# ADK A2A Notion-ElevenLabs Integration
+# ADK A2A Notion Integration
 
-This project demonstrates a multi-agent system using Google's Agent Development Kit (ADK) that integrates Notion for information retrieval and ElevenLabs for text-to-speech conversion.
+This project demonstrates a multi-agent system using Google's Agent Development Kit (ADK) that integrates Notion for information retrieval.
 
 The system demonstrates a fully decoupled Agent-to-Agent (A2A) architecture.
 
@@ -32,9 +32,8 @@ If you find this tutorial series and codebase helpful in your AI agent developme
 
 The system consists of:
 
-- **ElevenLabsAgent (A2A Service)**: A worker agent for text-to-speech conversion.
 - **NotionAgent (A2A Service)**: A worker agent for information retrieval from Notion.
-- **HostAgent (A2A Service)**: A coordinator agent that orchestrates the Notion and ElevenLabs agents.
+- **HostAgent (A2A Service)**: A coordinator agent that orchestrates the Notion agent.
 - **Streamlit UIs**: Two separate user interfaces are provided to demonstrate different architectural patterns:
   - **Embedded Runner UI**: The UI runs the HostAgent in the same process.
   - **A2A Client UI**: The UI communicates with the HostAgent as a separate, decoupled service.
@@ -45,7 +44,6 @@ Refer to `LESSON.md` for a detailed architectural breakdown and design decisions
 
 - Python 3.13+
 - Notion account and API key
-- ElevenLabs account and API key
 - `uv` package manager (recommended) or pip
 
 ## Project Structure
@@ -66,12 +64,6 @@ adk-a2a-mcp/
 │   ├── prompt.py
 │   ├── test_client.py
 │   └── __main__.py
-├── elevenlabs_agent/       # Worker Agent
-│   ├── agent.py
-│   ├── agent_executor.py
-│   ├── prompt.py
-│   ├── test_client.py
-│   └── __main__.py
 ├── ui/                     # Streamlit UIs
 │   ├── app.py              # Embedded Runner UI
 │   └── a2a_app.py          # Decoupled A2A Client UI
@@ -79,8 +71,7 @@ adk-a2a-mcp/
 │   └── start_agents.py     # Convenience script to launch all agent services
 ├── tests/                  # Pytest integration tests
 │   ├── test_host_agent.py
-│   ├── test_notion_agent.py
-│   └── test_elevenlabs_agent.py
+│   └── test_notion_agent.py
 ├── logs/                   # Agent logs are stored here
 ├── .env.example            # Example environment variables
 ├── pyproject.toml          # Project config and dependencies (single source of truth)
@@ -120,13 +111,11 @@ adk-a2a-mcp/
 
     ```env
     NOTION_API_KEY="your_notion_api_key_here"
-    ELEVENLABS_API_KEY="your_elevenlabs_api_key_here"
     ANTHROPIC_API_KEY="your_anthropic_api_key_here" # Required for some agents
 
     # A2A Service URLs (defaults)
     HOST_AGENT_A2A_URL="http://localhost:8001"
     NOTION_AGENT_A2A_URL="http://localhost:8002"
-    ELEVENLABS_AGENT_A2A_URL="http://localhost:8003"
     ```
 
 ## Running the Full System
@@ -134,7 +123,7 @@ adk-a2a-mcp/
 This is the recommended way to run the entire multi-agent system.
 
 1.  **Start all agent services**:
-    A convenience script is provided to launch the Host, Notion, and ElevenLabs agents in the background. Their logs will be saved to the `logs/` directory.
+    A convenience script is provided to launch the Host and Notion agents in the background. Their logs will be saved to the `logs/` directory.
 
     ```bash
     python scripts/start_agents.py
@@ -178,7 +167,6 @@ For development and debugging, it's crucial to test each agent independently. Ea
 
     Follow the same pattern for the other agents:
 
-    - `python -m elevenlabs_agent --port 8003` -> `python elevenlabs_agent/test_client.py`
     - `python -m host_agent --port 8001` -> `python host_agent/test_client.py`
 
 ## Automated Integration Testing (pytest)
