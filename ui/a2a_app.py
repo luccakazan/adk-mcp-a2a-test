@@ -11,6 +11,7 @@ import asyncio
 import hmac
 import httpx
 import os
+import sys
 import traceback
 import uuid
 from uuid import uuid4
@@ -28,6 +29,11 @@ from a2a.types import (
     SendMessageSuccessResponse,
     TaskQueryParams,
 )
+
+# Ensure imports work when Streamlit runs from /app/ui in containers.
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+
+from utils.cloudrun_auth import get_authorization_headers
 
 # Load environment variables
 load_dotenv()
@@ -288,7 +294,8 @@ async def create_a2a_client() -> A2AClient | None:
     """
     try:
         print(f"🔍 DEBUG: Connecting to agent at {AGENT_URL}")
-        httpx_client = httpx.AsyncClient(timeout=TIMEOUT)
+        auth_headers = get_authorization_headers(AGENT_URL)
+        httpx_client = httpx.AsyncClient(timeout=TIMEOUT, headers=auth_headers)
         client = await A2AClient.get_client_from_agent_card_url(httpx_client, AGENT_URL)
         print("🔍 DEBUG: A2A client created successfully")
         return client

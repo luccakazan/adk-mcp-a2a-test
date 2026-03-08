@@ -16,6 +16,7 @@ from a2a.types import (
     SendMessageSuccessResponse,
     TaskQueryParams,
 )
+from utils.cloudrun_auth import get_authorization_headers
 
 
 class RemoteConnections:
@@ -66,6 +67,10 @@ class RemoteConnections:
             - {"error": "error message"} for failures
         """
         try:
+            auth_headers = get_authorization_headers(agent_url)
+            if auth_headers:
+                self.httpx_client.headers.update(auth_headers)
+
             # Create A2A client from agent card
             client = await A2AClient.get_client_from_agent_card_url(
                 self.httpx_client, agent_url

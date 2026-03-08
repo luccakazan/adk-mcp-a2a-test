@@ -27,3 +27,12 @@ ELEVENLABS_MCP_REFERENCE: Final[str] = "elevenLabsApi"
 
 # ADK Configuration
 ADK_MODEL: Final[str] = os.getenv("ADK_MODEL", "gemini-2.0-flash") 
+
+# Cloud deployment configuration
+GOOGLE_CLOUD_PROJECT: Final[str] = os.getenv("GOOGLE_CLOUD_PROJECT", "")
+GOOGLE_CLOUD_LOCATION: Final[str] = os.getenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+
+# Cloud Run service names for deploy script defaults
+NOTION_CLOUDRUN_SERVICE: Final[str] = os.getenv("NOTION_CLOUDRUN_SERVICE", "notion-agent")
+HOST_CLOUDRUN_SERVICE: Final[str] = os.getenv("HOST_CLOUDRUN_SERVICE", "host-agent")
+UI_CLOUDRUN_SERVICE: Final[str] = os.getenv("UI_CLOUDRUN_SERVICE", "streamlit-ui")
