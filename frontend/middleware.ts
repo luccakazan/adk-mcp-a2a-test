@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
-
-const COOKIE_NAME = "agent-auth"
-
-// Routes that require authentication
-const PROTECTED_ROUTES = ["/chat"]
-
-// Routes that should redirect to chat if already authenticated
-const AUTH_ROUTES = ["/login"]
+import {
+  AUTH_COOKIE_NAME,
+  AUTH_COOKIE_VALUE,
+  AUTH_ROUTES,
+  PROTECTED_ROUTES,
+} from "./lib/auth-config"
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
-  const isAuthenticated = request.cookies.get(COOKIE_NAME)?.value === "authenticated"
+  const isAuthenticated =
+    request.cookies.get(AUTH_COOKIE_NAME)?.value === AUTH_COOKIE_VALUE
 
   // Check if accessing protected route without auth
   const isProtectedRoute = PROTECTED_ROUTES.some((route) => pathname.startsWith(route))

@@ -56,6 +56,10 @@ dmypy.json
 # Local development
 .DS_Store
 Thumbs.db
+node_modules/
+.next/
+frontend/.next/
+frontend/node_modules/
 
 # Distribution
 *.log

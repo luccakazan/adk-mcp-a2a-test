@@ -13,12 +13,19 @@ The main goal is to learn and test:
 
 This project is educational and experimental, but intentionally adopts deployment and engineering patterns used in production systems.
 
+## Migration Status
+
+- Primary UI path: `frontend/` (Next.js app with password login and A2A chat)
+- Legacy fallback UI: `ui/a2a_app.py` (kept for rollback/reference only)
+- Agent communication model: unchanged A2A chain (`frontend -> host-agent -> worker agents`)
+- Default local UI command: `cd frontend && npm run dev`
+
 ## Architecture
 
 The system is composed of three independent services:
 
-1. `streamlit-ui`
-- Public-facing web interface
+1. `frontend` (Next.js)
+- Primary public-facing web interface
 - Collects user input and sends requests to `host-agent`
 - Uses the same A2A protocol for frontend-to-agent communication (not a custom REST bridge)
 - Uses app-level password login and Cloud Run deployment
@@ -34,7 +41,7 @@ The system is composed of three independent services:
 - Responds to `host-agent` requests
 
 High-level flow:
-- User -> Streamlit UI -> Host Agent -> Notion Agent -> Host Agent -> Streamlit UI
+- User -> Frontend (Next.js) -> Host Agent -> Notion Agent -> Host Agent -> Frontend
 
 ## A2A in Frontend Communication
 
@@ -44,7 +51,7 @@ This project uses A2A in two directions:
 - `host-agent` calls `notion-agent` through A2A
 
 2. Frontend-to-agent communication
-- `streamlit-ui` also talks to `host-agent` through A2A
+- `frontend` also talks to `host-agent` through A2A
 
 That means the frontend is not using a separate custom API contract for chat orchestration. Instead, it uses the same message model and task flow used between agents:
 - Send A2A message
@@ -94,6 +101,7 @@ Even as a study repository, this project applies strong practices:
 ## Repository Layout
 
 - `ui/`: Streamlit frontend
+- `frontend/`: Next.js frontend (primary UI)
 - `host_agent/`: host/orchestrator agent
 - `notion_agent/`: Notion worker agent
 - `utils/`: shared helpers (including Cloud Run auth helpers and ADK patches)
@@ -122,13 +130,27 @@ pip install -r requirements.txt
 - `NOTION_API_KEY`
 - `STREAMLIT_APP_PASSWORD`
 
-4. Start services locally:
+4. Configure frontend env file:
+
+```bash
+cp frontend/.env.example frontend/.env.local
+```
+
+5. Start frontend:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+6. Start services locally (separate terminal):
 
 ```bash
 python scripts/start_agents.py
 ```
 
-5. Start UI:
+7. Legacy fallback UI (optional):
 
 ```bash
 streamlit run ui/a2a_app.py --server.port 8080
@@ -153,7 +175,8 @@ Set in `.env`:
 - `GOOGLE_CLOUD_LOCATION`
 - `GOOGLE_API_KEY`
 - `NOTION_API_KEY`
-- `STREAMLIT_APP_PASSWORD`
+- `AUTH_PASSWORD` (primary frontend login password)
+- `STREAMLIT_APP_PASSWORD` (legacy streamlit fallback, optional if `AUTH_PASSWORD` is set)
 
 ### Deploy commands
 
@@ -167,6 +190,9 @@ Single service:
 
 ```bash
 ./deploy/deploy.sh --service host-agent
+
+# Deploy frontend only
+./deploy/deploy.sh --service frontend
 ```
 
 Dry run:

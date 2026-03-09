@@ -15,7 +15,12 @@ export function LoginForm() {
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault()
-      if (!password.trim() || isLoading) return
+      const normalizedPassword = password.trim()
+      if (isLoading) return
+      if (!normalizedPassword) {
+        setError("Senha obrigatoria")
+        return
+      }
 
       setError(null)
       setIsLoading(true)
@@ -24,13 +29,21 @@ export function LoginForm() {
         const response = await fetch("/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password }),
+          body: JSON.stringify({ password: normalizedPassword }),
         })
 
-        const data = await response.json()
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string
+        }
 
         if (!response.ok) {
-          setError(data.error || "Erro ao fazer login")
+          if (response.status === 401) {
+            setError(data.error || "Senha incorreta")
+          } else if (response.status === 400) {
+            setError(data.error || "Senha obrigatoria")
+          } else {
+            setError(data.error || "Erro ao fazer login")
+          }
           return
         }
 

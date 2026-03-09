@@ -1,4 +1,11 @@
 import { NextResponse } from "next/server"
+import {
+  AUTH_COOKIE_MAX_AGE_SECONDS,
+  AUTH_COOKIE_NAME,
+  AUTH_COOKIE_VALUE,
+  AUTH_PASSWORD_ENV,
+  getAuthPassword,
+} from "@/lib/auth-config"
 
 /**
  * POST /api/auth/login
@@ -10,12 +17,16 @@ import { NextResponse } from "next/server"
  * - AUTH_PASSWORD: The password required to access the app (default: "querover")
  */
 
-const AUTH_PASSWORD = process.env.AUTH_PASSWORD ?? "querover"
-const COOKIE_NAME = "agent-auth"
-const COOKIE_MAX_AGE = 60 * 60 * 24 * 7 // 7 days
-
 export async function POST(req: Request) {
   try {
+    const configuredPassword = getAuthPassword()
+    if (!configuredPassword) {
+      return NextResponse.json(
+        { error: `${AUTH_PASSWORD_ENV} nao configurada` },
+        { status: 500 }
+      )
+    }
+
     const { password } = await req.json()
 
     console.log("[v0] Login attempt received")
@@ -28,7 +39,7 @@ export async function POST(req: Request) {
       )
     }
 
-    if (password !== AUTH_PASSWORD) {
+    if (password !== configuredPassword) {
       console.log("[v0] Password mismatch")
       return NextResponse.json(
         { error: "Senha incorreta" },
@@ -42,11 +53,11 @@ export async function POST(req: Request) {
     const response = NextResponse.json({ success: true }, { status: 200 })
 
     // Set auth cookie via response header
-    response.cookies.set(COOKIE_NAME, "authenticated", {
+    response.cookies.set(AUTH_COOKIE_NAME, AUTH_COOKIE_VALUE, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
-      maxAge: COOKIE_MAX_AGE,
+      maxAge: AUTH_COOKIE_MAX_AGE_SECONDS,
       path: "/",
     })
 

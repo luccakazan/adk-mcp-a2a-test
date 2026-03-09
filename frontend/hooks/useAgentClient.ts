@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useRef } from "react"
+import { useState, useCallback, useRef, useEffect } from "react"
 import {
   sendA2ARequest as hostSendA2ARequest,
   subscribeToAgentStream as hostSubscribeToAgentStream,
@@ -56,6 +56,7 @@ export function useAgentClient(): UseAgentClientReturn {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const subscriptionRef = useRef<StreamSubscription | null>(null)
+  const activeRequestRef = useRef(0)
 
   const clearError = useCallback(() => {
     setError(null)
@@ -68,8 +69,15 @@ export function useAgentClient(): UseAgentClientReturn {
     }
   }, [])
 
+  useEffect(() => {
+    return () => {
+      closeSubscription()
+    }
+  }, [closeSubscription])
+
   const sendA2ARequest = useCallback(
     async (body: unknown, opts?: SendA2ARequestOptions): Promise<A2AResponse> => {
+      const requestId = ++activeRequestRef.current
       setIsLoading(true)
       setError(null)
 
@@ -81,7 +89,9 @@ export function useAgentClient(): UseAgentClientReturn {
         setError(err)
         throw err
       } finally {
-        setIsLoading(false)
+        if (activeRequestRef.current === requestId) {
+          setIsLoading(false)
+        }
       }
     },
     []

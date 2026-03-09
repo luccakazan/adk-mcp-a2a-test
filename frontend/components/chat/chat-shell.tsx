@@ -28,6 +28,21 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 }
 
+function getResponseContent(response: Record<string, unknown>): string {
+  const content = response.content
+  if (typeof content === "string" && content.length > 0) return content
+
+  const message = response.message
+  if (typeof message === "string" && message.length > 0) return message
+
+  return ""
+}
+
+function getResponseTaskId(response: Record<string, unknown>): string | null {
+  const taskId = response.taskId
+  return typeof taskId === "string" && taskId.length > 0 ? taskId : null
+}
+
 export function ChatShell() {
   const [messages, setMessages] = useState<Message[]>([])
   const [isStreaming, setIsStreaming] = useState(false)
@@ -39,6 +54,8 @@ export function ChatShell() {
   const { sendA2ARequest, subscribeToAgentStream } = useAgentClient()
   const subscriptionRef = useRef<StreamSubscription | null>(null)
   const currentAssistantIdRef = useRef<string | null>(null)
+  const currentContextIdRef = useRef<string | null>(null)
+  const currentTaskIdRef = useRef<string | null>(null)
 
   // Load messages from localStorage on mount
   useEffect(() => {
@@ -90,6 +107,20 @@ export function ChatShell() {
   const handleStreamEvent = useCallback((event: A2AEvent) => {
     const assistantId = currentAssistantIdRef.current
     if (!assistantId) return
+
+    const eventData =
+      event.data && typeof event.data === "object"
+        ? (event.data as Record<string, unknown>)
+        : null
+
+    if (eventData) {
+      if (typeof eventData.contextId === "string" && eventData.contextId.length > 0) {
+        currentContextIdRef.current = eventData.contextId
+      }
+      if (typeof eventData.taskId === "string" && eventData.taskId.length > 0) {
+        currentTaskIdRef.current = eventData.taskId
+      }
+    }
 
     if (event.type === "content" || event.type === "text" || event.type === "chunk") {
       // Append content chunk
@@ -168,38 +199,74 @@ export function ChatShell() {
           })),
         }
 
+        if (currentContextIdRef.current) {
+          payload.contextId = currentContextIdRef.current
+        }
+        if (currentTaskIdRef.current) {
+          payload.taskId = currentTaskIdRef.current
+        }
+
         if (imageData) {
           payload.imageData = imageData
         }
 
         // Send request to A2A Host Agent
         const response = await sendA2ARequest(payload)
+        const responseRecord = response as Record<string, unknown>
+        const responseContent = getResponseContent(responseRecord)
+        const taskId = getResponseTaskId(responseRecord)
+        if (taskId) {
+          currentTaskIdRef.current = taskId
+        }
+        if (
+          typeof responseRecord.contextId === "string" &&
+          responseRecord.contextId.length > 0
+        ) {
+          currentContextIdRef.current = responseRecord.contextId
+        }
 
         // Handle immediate response (non-streaming)
-        if (response.content || response.message) {
-          const responseContent = response.content || response.message || ""
+        if (responseContent) {
           setMessages((prev) =>
             prev.map((msg) =>
               msg.id === assistantMessage.id
-                ? { ...msg, content: responseContent, audioUrl: response.audioUrl }
+                ? {
+                    ...msg,
+                    content: responseContent,
+                    audioUrl:
+                      typeof responseRecord.audioUrl === "string"
+                        ? responseRecord.audioUrl
+                        : undefined,
+                  }
                 : msg
             )
           )
-          setIsStreaming(false)
         }
 
         // If taskId is returned, subscribe to stream
-        if (response.taskId) {
-          subscriptionRef.current = subscribeToAgentStream(response.taskId, handleStreamEvent)
-        } else if (!response.content && !response.message) {
+        if (taskId && !responseContent) {
+          subscriptionRef.current = subscribeToAgentStream(taskId, handleStreamEvent)
+        } else if (!responseContent) {
           // No content and no taskId means something went wrong
           setError("No response received from agent")
           setMessages((prev) => prev.filter((msg) => msg.id !== assistantMessage.id))
           setIsStreaming(false)
+        } else {
+          setIsStreaming(false)
         }
       } catch (e) {
         console.error("Error sending message:", e)
-        setError(e instanceof Error ? e.message : "An error occurred")
+        const message = e instanceof Error ? e.message : "An error occurred"
+        if (message.toLowerCase().includes("timed out")) {
+          setError("AGENT_TIMEOUT: the agent took too long to respond")
+        } else if (
+          message.toLowerCase().includes("failed to fetch") ||
+          message.toLowerCase().includes("network")
+        ) {
+          setError("AGENT_UNAVAILABLE: unable to reach the host agent")
+        } else {
+          setError(message)
+        }
         setMessages((prev) => prev.filter((msg) => msg.id !== assistantMessage.id))
         setIsStreaming(false)
       }

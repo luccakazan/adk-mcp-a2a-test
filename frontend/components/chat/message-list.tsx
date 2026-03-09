@@ -18,6 +18,26 @@ interface MessageListProps {
 
 const LAUNCH_SOUND_URL = "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/launch-SUi0itAGHr1wtvdDYYG5bzFLsIYHtP.mp3"
 
+function getErrorTitle(error: string): string {
+  if (error.startsWith("AGENT_UNAVAILABLE:")) {
+    return "Host agent unavailable"
+  }
+  if (error.startsWith("AGENT_TIMEOUT:")) {
+    return "Agent response timeout"
+  }
+  return "Something went wrong"
+}
+
+function getErrorDescription(error: string): string {
+  if (error.startsWith("AGENT_UNAVAILABLE:")) {
+    return error.replace("AGENT_UNAVAILABLE:", "").trim()
+  }
+  if (error.startsWith("AGENT_TIMEOUT:")) {
+    return error.replace("AGENT_TIMEOUT:", "").trim()
+  }
+  return error
+}
+
 export function MessageList({ messages, isStreaming, error, onRetry, isLoaded }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -182,8 +202,8 @@ export function MessageList({ messages, isStreaming, error, onRetry, isLoaded }:
         >
           <AlertCircle className="w-5 h-5 text-red-500 shrink-0" aria-hidden="true" />
           <div className="flex-1">
-            <p className="text-sm font-medium text-red-800">Something went wrong</p>
-            <p className="text-xs text-red-600 mt-0.5">{error}</p>
+            <p className="text-sm font-medium text-red-800">{getErrorTitle(error)}</p>
+            <p className="text-xs text-red-600 mt-0.5">{getErrorDescription(error)}</p>
           </div>
           <Button
             variant="ghost"

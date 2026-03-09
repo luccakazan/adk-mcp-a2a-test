@@ -24,6 +24,7 @@ logs/
 .env
 .env*
 .dockerignore
+Dockerfile*
 tests/
 specs/
 *.tmp

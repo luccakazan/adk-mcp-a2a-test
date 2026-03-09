@@ -1,0 +1,10 @@
+# Keep gcloud default ignore behavior based on .gitignore
+.gcloudignore
+.git
+.gitignore
+
+#!include:.gitignore
+
+# Frontend runtime sources must be included in Cloud Build context
+!frontend/lib/
+!frontend/lib/**

@@ -14,15 +14,18 @@ REGION="${GOOGLE_CLOUD_LOCATION:-}"
 NOTION_SERVICE="notion-agent"
 HOST_SERVICE="host-agent"
 UI_SERVICE="streamlit-ui"
+FRONTEND_SERVICE="frontend"
 REPOSITORY="agent-images"
 
 NOTION_SA="sa-notion-agent"
 HOST_SA="sa-host-agent"
 UI_SA="sa-streamlit-ui"
+FRONTEND_SA="sa-frontend-ui"
 
 NOTION_URL=""
 HOST_URL=""
 UI_URL=""
+FRONTEND_URL=""
 
 usage() {
     cat <<'EOF'
@@ -31,7 +34,7 @@ Usage: ./deploy/deploy.sh [OPTIONS]
 Options:
   --project <id>      GCP project ID (default: GOOGLE_CLOUD_PROJECT)
   --region <region>   GCP region (default: GOOGLE_CLOUD_LOCATION)
-  --service <name>    Service to deploy: all|notion-agent|host-agent|streamlit-ui
+    --service <name>    Service to deploy: all|notion-agent|host-agent|streamlit-ui|frontend
   --dry-run           Print commands without executing
   --skip-build        Skip image build/push and deploy existing images
   --help              Show this help message
@@ -117,7 +120,7 @@ validate_args() {
     done
 
     case "${SERVICE}" in
-        all|notion-agent|host-agent|streamlit-ui) ;;
+        all|notion-agent|host-agent|streamlit-ui|frontend) ;;
         *)
             error_exit 1 "Invalid --service value: ${SERVICE}"
             ;;
@@ -133,6 +136,7 @@ check_prerequisites() {
         GOOGLE_API_KEY="${GOOGLE_API_KEY:-dry-run-google-key}"
         NOTION_API_KEY="${NOTION_API_KEY:-dry-run-notion-key}"
         STREAMLIT_APP_PASSWORD="${STREAMLIT_APP_PASSWORD:-dry-run-password}"
+        AUTH_PASSWORD="${AUTH_PASSWORD:-${STREAMLIT_APP_PASSWORD}}"
         return 0
     fi
 
@@ -140,7 +144,9 @@ check_prerequisites() {
     [[ -n "${REGION}" ]] || error_exit 1 "GOOGLE_CLOUD_LOCATION is required"
     [[ -n "${GOOGLE_API_KEY:-}" ]] || error_exit 1 "GOOGLE_API_KEY is required"
     [[ -n "${NOTION_API_KEY:-}" ]] || error_exit 1 "NOTION_API_KEY is required"
-    [[ -n "${STREAMLIT_APP_PASSWORD:-}" ]] || error_exit 1 "STREAMLIT_APP_PASSWORD is required"
+
+    AUTH_PASSWORD="${AUTH_PASSWORD:-${STREAMLIT_APP_PASSWORD:-}}"
+    [[ -n "${AUTH_PASSWORD:-}" ]] || error_exit 1 "AUTH_PASSWORD (or STREAMLIT_APP_PASSWORD for legacy) is required"
 
     gcloud auth list --filter=status:ACTIVE --format='value(account)' | grep -q . || \
         error_exit 1 "No active gcloud account. Run: gcloud auth login"
@@ -274,6 +280,15 @@ deploy_ui() {
     [[ -n "${UI_URL}" ]] || error_exit 3 "streamlit-ui URL is empty after deployment"
 }
 
+deploy_frontend() {
+    local image
+    image="$(image_url "${FRONTEND_SERVICE}")"
+
+    run_cmd "gcloud run deploy '${FRONTEND_SERVICE}' --image='${image}' --region='${REGION}' --project='${PROJECT}' --service-account='${FRONTEND_SA}@${PROJECT}.iam.gserviceaccount.com' --allow-unauthenticated --set-env-vars='HOST_AGENT_URL=${HOST_URL},NEXT_PUBLIC_HOST_AGENT_URL=${HOST_URL}' --set-secrets='AUTH_PASSWORD=auth-password:latest'"
+    FRONTEND_URL="$(fetch_service_url "${FRONTEND_SERVICE}")"
+    [[ -n "${FRONTEND_URL}" ]] || error_exit 3 "frontend URL is empty after deployment"
+}
+
 health_check() {
     local service_name="$1"
     local service_url="$2"
@@ -316,6 +331,10 @@ print_summary() {
         printf '  %s:   %s\n' "${UI_SERVICE}" "${UI_URL}"
         printf '\nAccess the app at: %s\n' "${UI_URL}"
     fi
+    if service_enabled "${FRONTEND_SERVICE}"; then
+        printf '  %s:   %s\n' "${FRONTEND_SERVICE}" "${FRONTEND_URL}"
+        printf '\nPrimary app URL: %s\n' "${FRONTEND_URL}"
+    fi
 }
 
 main() {
@@ -327,16 +346,20 @@ main() {
     ensure_service_account "${NOTION_SA}"
     ensure_service_account "${HOST_SA}"
     ensure_service_account "${UI_SA}"
+    ensure_service_account "${FRONTEND_SA}"
 
     ensure_secret "google-api-key" "${GOOGLE_API_KEY}"
     ensure_secret "notion-api-key" "${NOTION_API_KEY}"
-    ensure_secret "streamlit-app-password" "${STREAMLIT_APP_PASSWORD}"
+    ensure_secret "streamlit-app-password" "${STREAMLIT_APP_PASSWORD:-${AUTH_PASSWORD}}"
+    ensure_secret "auth-password" "${AUTH_PASSWORD}"
 
     grant_secret_accessor "google-api-key" "${NOTION_SA}"
     grant_secret_accessor "google-api-key" "${HOST_SA}"
     grant_secret_accessor "google-api-key" "${UI_SA}"
+    grant_secret_accessor "google-api-key" "${FRONTEND_SA}"
     grant_secret_accessor "notion-api-key" "${NOTION_SA}"
     grant_secret_accessor "streamlit-app-password" "${UI_SA}"
+    grant_secret_accessor "auth-password" "${FRONTEND_SA}"
 
     if [[ "${SKIP_BUILD}" != "true" ]]; then
         if service_enabled "${NOTION_SERVICE}"; then
@@ -347,6 +370,9 @@ main() {
         fi
         if service_enabled "${UI_SERVICE}"; then
             build_image "${UI_SERVICE}" "deploy/Dockerfile.streamlit-ui" || error_exit 2 "Failed building streamlit-ui"
+        fi
+        if service_enabled "${FRONTEND_SERVICE}"; then
+            build_image "${FRONTEND_SERVICE}" "deploy/Dockerfile.frontend" || error_exit 2 "Failed building frontend"
         fi
     else
         log "Skipping image builds (--skip-build)"
@@ -360,12 +386,16 @@ main() {
 
     if service_enabled "${HOST_SERVICE}"; then
         deploy_host || error_exit 3 "Failed deploying host-agent"
-    elif service_enabled "${UI_SERVICE}"; then
+    elif service_enabled "${UI_SERVICE}" || service_enabled "${FRONTEND_SERVICE}"; then
         HOST_URL="$(fetch_service_url "${HOST_SERVICE}")"
     fi
 
     if service_enabled "${UI_SERVICE}"; then
         deploy_ui || error_exit 3 "Failed deploying streamlit-ui"
+    fi
+
+    if service_enabled "${FRONTEND_SERVICE}"; then
+        deploy_frontend || error_exit 3 "Failed deploying frontend"
     fi
 
     # Backend ingress remains restricted, while UI stays public.
@@ -374,6 +404,9 @@ main() {
     fi
     if service_enabled "${HOST_SERVICE}" || service_enabled "${UI_SERVICE}"; then
         grant_invoker "${HOST_SERVICE}" "${UI_SA}" || error_exit 3 "Failed IAM binding ui->host"
+    fi
+    if service_enabled "${HOST_SERVICE}" || service_enabled "${FRONTEND_SERVICE}"; then
+        grant_invoker "${HOST_SERVICE}" "${FRONTEND_SA}" || error_exit 3 "Failed IAM binding frontend->host"
     fi
 
     if service_enabled "${NOTION_SERVICE}"; then
@@ -384,6 +417,9 @@ main() {
     fi
     if service_enabled "${UI_SERVICE}"; then
         health_check "${UI_SERVICE}" "${UI_URL}" "/" "true" || error_exit 4 "Health check failed for streamlit-ui"
+    fi
+    if service_enabled "${FRONTEND_SERVICE}"; then
+        health_check "${FRONTEND_SERVICE}" "${FRONTEND_URL}" "/" "true" || error_exit 4 "Health check failed for frontend"
     fi
 
     print_summary

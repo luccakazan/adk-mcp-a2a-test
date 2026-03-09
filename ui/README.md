@@ -1,5 +1,11 @@
 # Host Agent UI Implementations
 
+## Migration Notice
+
+- Primary user-facing UI is now `frontend/` (Next.js).
+- `a2a_app.py` remains available only as a fallback/rollback path.
+- New feature work should target the frontend app first.
+
 This directory contains two different UI implementations for the Host Agent, showcasing different architectural approaches.
 
 ## Architecture Comparison

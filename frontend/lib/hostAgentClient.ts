@@ -17,6 +17,108 @@ const STREAM_PATH = "stream"
 const TASKS_PATH = "tasks"
 const POLL_INTERVAL_MS = 500
 const MAX_POLL_INTERVAL_MS = 2000
+const DEFAULT_REQUEST_TIMEOUT_MS = 30000
+const CHAT_PROXY_PATH = "/api/chat"
+
+const parseJsonSafe = async <T>(response: Response): Promise<T | null> => {
+  try {
+    return (await response.json()) as T
+  } catch {
+    return null
+  }
+}
+
+const normalizeOutboundPayload = (body: unknown): unknown => {
+  if (!body || typeof body !== "object") return body
+
+  const payload = body as Record<string, unknown>
+  const content = payload.content
+  if (payload.type !== "message" || typeof content !== "string") {
+    return body
+  }
+
+  const message: Record<string, unknown> = {
+    role: "user",
+    parts: [{ text: content }],
+  }
+
+  if (typeof payload.contextId === "string" && payload.contextId.length > 0) {
+    message.contextId = payload.contextId
+  }
+  if (typeof payload.taskId === "string" && payload.taskId.length > 0) {
+    message.taskId = payload.taskId
+  }
+
+  return {
+    ...payload,
+    message,
+  }
+}
+
+const normalizeResponse = (response: A2AResponse): A2AResponse => {
+  const normalized = { ...response }
+  const record = response as Record<string, unknown>
+  const result =
+    (record.result && typeof record.result === "object"
+      ? record.result
+      : null) as Record<string, unknown> | null
+
+  if (!normalized.taskId) {
+    const taskId = record.task_id ?? result?.taskId
+    if (typeof taskId === "string") {
+      normalized.taskId = taskId
+    }
+  }
+
+  if (!record.contextId && typeof result?.contextId === "string") {
+    record.contextId = result.contextId
+  }
+
+  if (!normalized.message && typeof result?.message === "string") {
+    normalized.message = result.message
+  }
+
+  if (!normalized.content && typeof record.text === "string") {
+    normalized.content = record.text
+  }
+
+  if (!normalized.content && !normalized.message) {
+    if (result) {
+      const resultContent = result.content
+      if (typeof resultContent === "string") {
+        normalized.content = resultContent
+      } else if (Array.isArray(result.parts)) {
+        const textParts = (result.parts as Array<Record<string, unknown>>)
+          .map((part) => (typeof part.text === "string" ? part.text : ""))
+          .filter((text) => text.length > 0)
+        if (textParts.length > 0) {
+          normalized.content = textParts.join("\n")
+        }
+      }
+    }
+  }
+
+  return normalized
+}
+
+const normalizeEvent = (raw: unknown): A2AEvent | null => {
+  if (!raw || typeof raw !== "object") return null
+
+  const candidate = raw as {
+    type?: unknown
+    data?: unknown
+    timestamp?: unknown
+  }
+
+  if (typeof candidate.type !== "string") return null
+
+  return {
+    type: candidate.type,
+    data: candidate.data,
+    timestamp:
+      typeof candidate.timestamp === "string" ? candidate.timestamp : undefined,
+  }
+}
 
 // Get base URL from environment or use default
 const getBaseUrl = (): string => {
@@ -74,16 +176,17 @@ export async function sendA2ARequest(
   body: unknown,
   opts?: SendA2ARequestOptions
 ): Promise<A2AResponse> {
+  const isBrowser = typeof window !== "undefined"
   const BASE = normalizeBaseUrl(getBaseUrl())
   const path = opts?.path ?? DEFAULT_PATH
-  const url = `${BASE}${path}`
+  const url = isBrowser ? CHAT_PROXY_PATH : `${BASE}${path}`
   const apiKey = getApiKey()
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
   }
 
-  if (apiKey) {
+  if (apiKey && !isBrowser) {
     headers["Authorization"] = `Bearer ${apiKey}`
   }
 
@@ -92,13 +195,16 @@ export async function sendA2ARequest(
 
   if (opts?.timeoutMs) {
     timeoutId = setTimeout(() => controller.abort(), opts.timeoutMs)
+  } else {
+    timeoutId = setTimeout(() => controller.abort(), DEFAULT_REQUEST_TIMEOUT_MS)
   }
 
   try {
+    const normalizedBody = normalizeOutboundPayload(body)
     const response = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(normalizedBody),
       signal: controller.signal,
     })
 
@@ -107,7 +213,12 @@ export async function sendA2ARequest(
       throw new Error(`HTTP ${response.status}: ${errorText}`)
     }
 
-    return await response.json()
+    const data = await parseJsonSafe<A2AResponse>(response)
+    if (!data) {
+      throw new Error("Host Agent returned a non-JSON response")
+    }
+
+    return normalizeResponse(data)
   } finally {
     if (timeoutId) {
       clearTimeout(timeoutId)
@@ -125,12 +236,13 @@ export function subscribeToAgentStream(
   taskId: string,
   onEvent: (data: A2AEvent) => void
 ): StreamSubscription {
+  const isBrowser = typeof window !== "undefined"
   const BASE = normalizeBaseUrl(getBaseUrl())
   const apiKey = getApiKey()
 
   let closed = false
   let eventSource: EventSource | null = null
-  let pollIntervalId: ReturnType<typeof setInterval> | null = null
+  let pollTimeoutId: ReturnType<typeof setTimeout> | null = null
   let currentPollInterval = POLL_INTERVAL_MS
 
   const close = () => {
@@ -139,9 +251,9 @@ export function subscribeToAgentStream(
       eventSource.close()
       eventSource = null
     }
-    if (pollIntervalId) {
-      clearInterval(pollIntervalId)
-      pollIntervalId = null
+    if (pollTimeoutId) {
+      clearTimeout(pollTimeoutId)
+      pollTimeoutId = null
     }
   }
 
@@ -158,8 +270,11 @@ export function subscribeToAgentStream(
       eventSource.onmessage = (event) => {
         if (closed) return
         try {
-          const data = JSON.parse(event.data) as A2AEvent
-          onEvent(data)
+          const parsed = JSON.parse(event.data) as unknown
+          const normalized = normalizeEvent(parsed)
+          if (normalized) {
+            onEvent(normalized)
+          }
         } catch (e) {
           console.error("[A2A] Failed to parse SSE event:", e)
         }
@@ -183,15 +298,17 @@ export function subscribeToAgentStream(
 
   // Polling fallback with exponential backoff on failures
   const startPolling = () => {
-    if (closed || pollIntervalId) return
+    if (closed || pollTimeoutId) return
 
-    const poll = async () => {
+    const poll = async (): Promise<void> => {
       if (closed) return
 
       try {
-        const pollUrl = `${BASE}${TASKS_PATH}/${encodeURIComponent(taskId)}/events`
+        const pollUrl = isBrowser
+          ? `${CHAT_PROXY_PATH}?taskId=${encodeURIComponent(taskId)}`
+          : `${BASE}${TASKS_PATH}/${encodeURIComponent(taskId)}/events`
         const headers: HeadersInit = {}
-        if (apiKey) {
+        if (apiKey && !isBrowser) {
           headers["Authorization"] = `Bearer ${apiKey}`
         }
 
@@ -201,33 +318,42 @@ export function subscribeToAgentStream(
           throw new Error(`HTTP ${response.status}`)
         }
 
-        const data = await response.json()
+        const data = await parseJsonSafe<{ events?: unknown[] } | unknown>(response)
 
         // Reset interval on success
         currentPollInterval = POLL_INTERVAL_MS
 
         // Handle events array or single event
-        if (Array.isArray(data.events)) {
-          for (const event of data.events) {
-            if (!closed) onEvent(event)
+        if (data && typeof data === "object" && Array.isArray((data as { events?: unknown[] }).events)) {
+          for (const event of (data as { events: unknown[] }).events) {
+            const normalized = normalizeEvent(event)
+            if (!closed && normalized) onEvent(normalized)
           }
         } else if (data) {
-          onEvent(data as A2AEvent)
+          const normalized = normalizeEvent(data)
+          if (normalized) onEvent(normalized)
         }
       } catch (e) {
         console.error("[A2A] Polling error:", e)
         // Exponential backoff on failure
         currentPollInterval = Math.min(currentPollInterval * 2, MAX_POLL_INTERVAL_MS)
+      } finally {
+        if (!closed) {
+          pollTimeoutId = setTimeout(() => {
+            void poll()
+          }, currentPollInterval)
+        }
       }
     }
 
     // Initial poll
-    poll()
+    void poll()
+  }
 
-    // Set up interval
-    pollIntervalId = setInterval(() => {
-      if (!closed) poll()
-    }, currentPollInterval)
+  if (isBrowser) {
+    // Browser mode uses same-origin polling through /api/chat to avoid CORS.
+    startPolling()
+    return { close }
   }
 
   // Start with SSE, fallback to polling
